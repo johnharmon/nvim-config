@@ -85,4 +85,18 @@ return {
 		build = "cd server && npm install --omit=dev",
 		opts = {},
 	},
+
+	{
+		"MeanderingProgrammer/render-markdown.nvim",
+		-- CodeCompanion chat buffers are markdown under their own filetype.
+		ft = { "markdown", "codecompanion" },
+		dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-mini/mini.icons" },
+		---@module 'render-markdown'
+		---@type render.md.UserConfig
+		opts = {
+			file_types = { "markdown", "codecompanion" },
+			-- No latex parser or binary here; keeps :checkhealth clean.
+			latex = { enabled = false },
+		},
+	},
 }
