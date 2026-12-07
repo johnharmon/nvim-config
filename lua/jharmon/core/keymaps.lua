@@ -28,9 +28,25 @@ local function toggle_page_mode()
 	end
 end
 
+--- Render search-match entries as `lnum: text`. The list only ever covers one
+--- file, so the file name vim puts on every line is noise.
+local function search_matches_text(info)
+	local items = vim.fn.getloclist(info.winid, { id = info.id, items = 1 }).items
+	local lines = {}
+	for i = info.start_idx, info.end_idx do
+		local item = items[i]
+		lines[#lines + 1] = ("%5d: %s"):format(item.lnum, vim.trim(item.text))
+	end
+	return lines
+end
+
+local search_split_group = vim.api.nvim_create_augroup("jharmon_search_split", { clear = true })
+
 --- List every match of the last search pattern in the current file in a
 --- location list opened as a right-hand split. Empty `//` reuses the last
---- `/` pattern, so this matches exactly what the search matched.
+--- `/` pattern, so this matches exactly what the search matched. Moving the
+--- cursor in the list moves the searched window to that match, without
+--- leaving the list.
 function M.search_matches_split()
 	if vim.fn.getreg("/") == "" then
 		return vim.notify("No search pattern", vim.log.levels.WARN)
@@ -39,7 +55,41 @@ function M.search_matches_split()
 	if not ok then
 		return vim.notify(err, vim.log.levels.WARN)
 	end
+	-- Start the list on the match the search just landed on, not match 1, so
+	-- opening the list doesn't yank the cursor back to the top of the file.
+	local cur_lnum = vim.fn.line(".")
+	local start_idx = 1
+	for i, item in ipairs(vim.fn.getloclist(0)) do
+		if item.lnum >= cur_lnum then
+			start_idx = i
+			break
+		end
+	end
+	vim.fn.setloclist(0, {}, "a", { quickfixtextfunc = search_matches_text, idx = start_idx })
+	local src_win = vim.api.nvim_get_current_win()
 	vim.cmd("vertical botright lopen 60")
+
+	local list_buf = vim.api.nvim_get_current_buf()
+	vim.api.nvim_clear_autocmds({ group = search_split_group, buffer = list_buf })
+	vim.api.nvim_create_autocmd("CursorMoved", {
+		group = search_split_group,
+		buffer = list_buf,
+		callback = function()
+			if not vim.api.nvim_win_is_valid(src_win) then
+				return
+			end
+			local idx = vim.fn.line(".")
+			local item = vim.fn.getloclist(src_win, { idx = idx, items = 1 }).items[1]
+			if not item or item.lnum == 0 then
+				return
+			end
+			vim.fn.setloclist(src_win, {}, "a", { idx = idx })
+			vim.api.nvim_win_set_cursor(src_win, { item.lnum, math.max(item.col - 1, 0) })
+			vim.api.nvim_win_call(src_win, function()
+				vim.cmd("normal! zvzz")
+			end)
+		end,
+	})
 end
 
 function M.setup()
