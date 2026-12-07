@@ -28,6 +28,20 @@ local function toggle_page_mode()
 	end
 end
 
+--- List every match of the last search pattern in the current file in a
+--- location list opened as a right-hand split. Empty `//` reuses the last
+--- `/` pattern, so this matches exactly what the search matched.
+function M.search_matches_split()
+	if vim.fn.getreg("/") == "" then
+		return vim.notify("No search pattern", vim.log.levels.WARN)
+	end
+	local ok, err = pcall(vim.cmd, "silent lvimgrep //j %")
+	if not ok then
+		return vim.notify(err, vim.log.levels.WARN)
+	end
+	vim.cmd("vertical botright lopen 60")
+end
+
 function M.setup()
 	local map = vim.keymap.set
 	local opts = { noremap = true, silent = true }
@@ -114,18 +128,16 @@ function M.setup()
 	-- ── Search / diagnostics ───────────────────────────────────────────────
 	m("n", "<Esc>", "<cmd>nohlsearch<CR>")
 	m("n", "<leader>ic", ":set ignorecase! | echo 'set ic!'<CR>", "Toggle ignorecase")
-	-- Empty `//` reuses the last `/` pattern, so this matches exactly what
-	-- `/` matched; `%` limits it to the current file.
-	m("n", "<leader>so", function()
-		if vim.fn.getreg("/") == "" then
-			return vim.notify("No search pattern", vim.log.levels.WARN)
+	-- <C-o> while typing a / or ? search: accept it, then list every match in
+	-- the current file in a right split. Only bound in the command line, so
+	-- normal-mode <C-o> (jump back) is untouched.
+	m("c", "<C-o>", function()
+		local t = vim.fn.getcmdtype()
+		if t ~= "/" and t ~= "?" then
+			return "<C-o>"
 		end
-		local ok, err = pcall(vim.cmd, "silent lvimgrep //j %")
-		if not ok then
-			return vim.notify(err, vim.log.levels.WARN)
-		end
-		vim.cmd("vertical botright lopen 60")
-	end, "Show last / search matches in a right split")
+		return "<CR><Cmd>lua require('jharmon.core.keymaps').search_matches_split()<CR>"
+	end, "Accept search and list its matches in a right split", { expr = true })
 	m("n", "<leader>d", function()
 		vim.diagnostic.open_float()
 	end, "Open the diagnostic float")
