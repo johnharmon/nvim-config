@@ -114,6 +114,18 @@ function M.setup()
 	-- ── Search / diagnostics ───────────────────────────────────────────────
 	m("n", "<Esc>", "<cmd>nohlsearch<CR>")
 	m("n", "<leader>ic", ":set ignorecase! | echo 'set ic!'<CR>", "Toggle ignorecase")
+	-- Empty `//` reuses the last `/` pattern, so this matches exactly what
+	-- `/` matched; `%` limits it to the current file.
+	m("n", "<leader>so", function()
+		if vim.fn.getreg("/") == "" then
+			return vim.notify("No search pattern", vim.log.levels.WARN)
+		end
+		local ok, err = pcall(vim.cmd, "silent lvimgrep //j %")
+		if not ok then
+			return vim.notify(err, vim.log.levels.WARN)
+		end
+		vim.cmd("vertical botright lopen 60")
+	end, "Show last / search matches in a right split")
 	m("n", "<leader>d", function()
 		vim.diagnostic.open_float()
 	end, "Open the diagnostic float")
